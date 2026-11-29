@@ -246,3 +246,5 @@ details and other actuator endpoints are not exposed by the default configuratio
 Business dates use [typed JDBC calendar values](business-dates.md) for reads and
 filters, preserving the date across JVM timezone changes without converting it
 through a legacy date/time representation.
+
+Business-date creation and exact-date filters accept `0001-01-01` through `9999-12-31` inclusive; other years return 400. See [the range and retained-data compatibility contract](business-dates.md#supported-input-range).

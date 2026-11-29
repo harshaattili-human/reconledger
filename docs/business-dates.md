@@ -60,3 +60,35 @@ Initial hosted run [46154845464](https://github.com/harshaattili-human/reconledg
 failed test compilation: passing the generic JDBC query result directly into
 AssertJ left overload resolution ambiguous. The fixture now assigns the result to
 an explicit LocalDate before asserting it; the runtime change was not altered.
+
+## Supported input range
+
+Creation and exact-date filters accept `0001-01-01` through `9999-12-31`, inclusive.
+This is an application compatibility contract, not the full range of either database.
+Java LocalDate permits years outside PostgreSQL's finite DATE range; the
+[PostgreSQL 16 date documentation](https://www.postgresql.org/docs/16/datatype-datetime.html)
+also describes infinity values. A four-digit, positive-year contract avoids exposing
+those engine-specific ranges and special values as business dates.
+
+Out-of-range creation returns 400 during normalization, before fingerprinting,
+idempotency lookup or writes. A corrected request can reuse its key. A supplied
+out-of-range browse date returns 400 before JDBC; omitting the filter remains valid.
+Ordinary calendar validity (including leap days) remains the date parser's job.
+
+This deliberately narrows previously unspecified input behavior. There is no schema
+migration, retained-row rewrite or read-time rejection: detail reads and unfiltered
+browsing still expose existing records, including any older out-of-range values.
+Replaying an older out-of-range input now returns 400, and filtering by that date is
+no longer accepted. Operators should inspect retained data before adopting this
+contract for an existing installation. No data deletion or correction is automatic.
+
+Two additional API cases exercise both endpoints and a valid leap day through
+creation, detail, replay and filtered browsing; six rejected dates include year zero,
+a negative year, year 10000, a value above PostgreSQL's finite range and both Java
+extremes. Each rejected creation leaves its key unused and permits a corrected
+creation. These are synthetic boundary checks, not exhaustive date-domain testing.
+Hosted results are recorded in the pull request; local Maven remains unavailable
+because the Boot parent POM is uncached.
+
+Exercise: why should the public date range be an explicit API contract rather than
+whatever the currently selected JDBC driver happens to accept?

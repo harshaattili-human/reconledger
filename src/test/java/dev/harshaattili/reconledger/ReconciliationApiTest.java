@@ -394,6 +394,32 @@ class ReconciliationApiTest {
         assertThat(page.get("nextAfterSequence").isNull()).isTrue();
     }
 
+    @Test void businessDateRangeEndpointsRoundTrip() throws Exception {
+        assertBusinessDatesRoundTrip("UTC", List.of("0001-01-01", "9999-12-31", "2000-02-29"));
+    }
+
+    @Test void rejectsUnsupportedBusinessDatesWithoutConsumingIdempotencyKeys() throws Exception {
+        for (String date : List.of("0000-12-31", "-0001-01-01", "+10000-01-01",
+                "+6000000-01-01", "+999999999-12-31", "-999999999-01-01")) {
+            String requestKey = key();
+            var valid = sample();
+            var input = new BatchInput(java.time.LocalDate.parse(date), valid.currency(),
+                valid.leftRecords(), valid.rightRecords());
+            create(requestKey, input).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(
+                    "businessDate must be between 0001-01-01 and 9999-12-31."));
+            verify(repository, never()).findByKey(requestKey);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM recon_batch WHERE idempotency_key = ?",
+                Integer.class, requestKey)).isZero();
+            for (String currency : List.of("", "USD")) {
+                var request = get("/api/batches").param("businessDate", date);
+                if (!currency.isEmpty()) request.param("currency", currency);
+                mvc.perform(request).andExpect(status().isBadRequest());
+            }
+            create(requestKey, valid).andExpect(status().isCreated());
+        }
+    }
+
     @Test void businessDatesSurviveGregorianCutoverWithoutCalendarConversion() throws Exception {
         assertBusinessDatesRoundTrip("UTC", List.of("1582-10-04", "1582-10-10", "1582-10-15"));
     }

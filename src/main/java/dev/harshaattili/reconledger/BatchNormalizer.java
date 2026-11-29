@@ -15,6 +15,7 @@ public class BatchNormalizer {
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("999999999999.99");
 
     public BatchInput normalize(BatchInput input) {
+        BusinessDates.requireSupported(input.businessDate());
         if (input.leftRecords().isEmpty() && input.rightRecords().isEmpty()) {
             throw ApiException.badRequest("At least one transaction record is required.");
         }
