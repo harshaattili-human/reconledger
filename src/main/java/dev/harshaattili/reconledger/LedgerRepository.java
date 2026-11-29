@@ -52,6 +52,7 @@ public class LedgerRepository {
     }
 
     public BatchPage batches(Long beforeSequence, int limit, LocalDate businessDate, String currency) {
+        if (businessDate != null) BusinessDates.requireSupported(businessDate);
         if ((beforeSequence != null && beforeSequence < 1) || limit < 1 || limit > 100) {
             throw ApiException.badRequest("beforeSequence must be positive and limit must be between 1 and 100.");
         }
