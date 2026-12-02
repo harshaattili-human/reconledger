@@ -176,6 +176,12 @@ self-reported nonblank label up to 80 characters. In `secured` mode, omit actor
 is stored instead. Leading and trailing whitespace is stripped before storage. Resolving
 requires `IN_REVIEW` first. See [the state table](design.md).
 
+Send `expectedVersion` as an unquoted JSON integer from 0 through 2147483647.
+For example, `1` is valid; `1.0`, `1e0`, `1.9`, and `"1"` return 400 before
+the review transaction. Clients that used a string or floating-point serializer
+must send the integer returned by the result endpoint. This field-specific rule
+does not change decimal amount input.
+
 A stale version or disallowed transition returns 409. Fetch the latest result and
 review the intervening changes; do not blindly overwrite with an incremented number.
 Unlike batch creation, review submissions do not have idempotency keys. After an

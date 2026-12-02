@@ -400,6 +400,32 @@ class AuthenticatedApiTest {
             .statusCode()).isEqualTo(403);
     }
 
+    @Test void fractionalReviewVersionCannotResolveAnInReviewResult() throws Exception {
+        String id = create().at("/results/0/id").asText();
+        String path = "/api/results/" + id;
+        String reviewer = token("version-check", "recon:read recon:review");
+        assertThat(call("POST", path + "/reviews", REVIEW, reviewer, null).statusCode()).isEqualTo(200);
+        var before = body(call("GET", path + "/events", null, reviewer, null));
+        String format = """
+            {"targetState":"RESOLVED","note":"Synthetic resolution","expectedVersion":%s}
+            """;
+        for (String token : List.of("1.9", "\"1\"", "1e0", "1.0")) {
+            var invalid = call("POST", path + "/reviews", format.formatted(token), reviewer, null);
+            assertThat(invalid.statusCode()).isEqualTo(400);
+        }
+        var result = body(call("GET", path, null, reviewer, null));
+        assertThat(result.get("reviewState").asText()).isEqualTo("IN_REVIEW");
+        assertThat(result.get("version").asInt()).isEqualTo(1);
+        assertThat(result.get("resolutionNote").isNull()).isTrue();
+        assertThat(body(call("GET", path + "/events", null, reviewer, null))).isEqualTo(before);
+        assertThat(call("POST", path + "/reviews", format.formatted("0"), reviewer, null).statusCode()).isEqualTo(409);
+        assertThat(call("POST", path + "/reviews", format.formatted("1"), reviewer, null).statusCode()).isEqualTo(200);
+        var events = body(call("GET", path + "/events", null, reviewer, null)).get("events");
+        assertThat(events).hasSize(2);
+        assertThat(events.get(1).get("resultingVersion").asInt()).isEqualTo(2);
+        assertThat(events.get(1).get("actor").asText()).isEqualTo("version-check");
+    }
+
     @Test void rejectsDuplicateReviewFieldsWithoutChangingVersionOrAudit() throws Exception {
         String authorization = token("duplicate-reviewer", "recon:read recon:review");
         String id = create().at("/results/0/id").asText();
