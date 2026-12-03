@@ -77,3 +77,30 @@ entries in the dated snapshot; this does not establish vulnerability freedom.
 Java 17.0.21, Boot 4.0.8, H2 2.3.232 and PostgreSQL 16.15 ran on Ubuntu 24.04.
 No dependency, schema, identity or query-plan change was needed. Final-head checks
 are linked from [PR 36](https://github.com/harshaattili-human/reconledger/pull/36).
+
+## Review version tokens
+
+The optimistic comparison answers “is this the result version the caller read?”
+Truncating a fractional value changes that question. Against the prior application,
+a synthetic MockMvc/H2 request sent `0.9` to an open result at version 0 and
+received 200 instead of 400. The test stopped on that first baseline failure.
+The fix checks the JSON token on the review field before conversion. Other
+integer fields, query parameters and the intentionally flexible decimal amount
+format do not use the new deserializer. No migration or stored row changes.
+
+The default-profile regression exercises malformed or out-of-range values,
+a valid but stale integer (409) and a valid current integer (200). A secured
+embedded-HTTP case first commits version 1, rejects fractional, quoted and
+exponent forms, compares the complete event page before/after rejection, then
+resolves the result once with integer 1. A rejected write cannot itself become a
+review event. The browser already sends the numeric version from the detail response.
+
+Reproduce the focused checks on the [configured test database](postgresql.md):
+
+```sh
+./mvnw '-Dtest=ReconciliationApiTest#reviewVersionMustBeAnExactJsonIntegerBeforeOptimisticComparison,AuthenticatedApiTest#fractionalReviewVersionCannotResolveAnInReviewResult' test
+```
+
+Both focused cases passed locally on H2 using Java 21 with source/target 17;
+the local runtime lacked the JDK signature archive for `--release 17`. See the
+pull request for the standard Java 17 build on both databases.

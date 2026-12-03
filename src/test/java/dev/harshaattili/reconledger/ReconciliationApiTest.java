@@ -253,6 +253,27 @@ class ReconciliationApiTest {
         create(key(), input(records, List.of())).andExpect(status().isBadRequest());
     }
 
+    @Test void reviewVersionMustBeAnExactJsonIntegerBeforeOptimisticComparison() throws Exception {
+        String id = exceptionId();
+        String format = """
+            {"targetState":"IN_REVIEW","expectedVersion":%s,"actor":"demo","note":"Synthetic review"}
+            """;
+        for (String token : List.of("0.9", "0.0", "0e0", "\"0\"", "true", "null", "-1", "2147483648", "[]", "{}")) {
+            mvc.perform(post("/api/results/{id}/reviews", id).contentType(MediaType.APPLICATION_JSON)
+                .content(format.formatted(token))).andExpect(status().isBadRequest());
+        }
+        // An in-range integer with the wrong value reaches the domain conflict check.
+        mvc.perform(post("/api/results/{id}/reviews", id).contentType(MediaType.APPLICATION_JSON)
+            .content(format.formatted("2147483647"))).andExpect(status().isConflict());
+        mvc.perform(get("/api/results/{id}", id)).andExpect(jsonPath("$.version").value(0))
+            .andExpect(jsonPath("$.reviewState").value("OPEN"));
+        mvc.perform(get("/api/results/{id}/events", id)).andExpect(jsonPath("$.events.length()").value(0));
+        mvc.perform(post("/api/results/{id}/reviews", id).contentType(MediaType.APPLICATION_JSON)
+            .content(format.formatted("0"))).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        mvc.perform(get("/api/results/{id}/events", id)).andExpect(jsonPath("$.events.length()").value(1))
+            .andExpect(jsonPath("$.events[0].resultingVersion").value(1));
+    }
+
     @Test void rejectsBlankReviewNoteAndMissingVersion() throws Exception {
         String id = exceptionId();
         review(id, ReviewState.IN_REVIEW, 0, "   ").andExpect(status().isBadRequest());

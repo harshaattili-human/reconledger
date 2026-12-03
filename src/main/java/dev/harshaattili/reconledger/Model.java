@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 public final class Model {
     private Model() {}
@@ -41,7 +42,9 @@ public final class Model {
 
     public record BatchPage(List<BatchSummary> batches, Long nextBeforeSequence) {}
 
-    public record ReviewInput(@NotNull ReviewState targetState, @NotNull @Min(0) Integer expectedVersion,
+    public record ReviewInput(@NotNull ReviewState targetState,
+                               @JsonDeserialize(using = ReviewVersionDeserializer.class)
+                               @NotNull @Min(0) Integer expectedVersion,
                                @ReviewText @Size(max = 80) String actor,
                                @ReviewText @NotBlank @Size(max = 500) String note) {}
 
