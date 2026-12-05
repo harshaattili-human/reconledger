@@ -94,6 +94,10 @@ class ReconciliationApiTest {
             .andExpect(jsonPath("$.results[0].reference").value("042"))
             .andExpect(jsonPath("$.results[0].leftRecords[0].recordId").value("007"))
             .andExpect(jsonPath("$.results[1].reference").value("42")).andReturn();
+        // Even if coercion would produce an existing fingerprint, this is not a valid replay.
+        mvc.perform(post("/api/batches").header("Idempotency-Key", batchKey)
+                .contentType(MediaType.APPLICATION_JSON).content(payload.replace("\"42\"", "42")))
+            .andExpect(status().isBadRequest());
         mvc.perform(post("/api/batches").header("Idempotency-Key", batchKey)
                 .contentType(MediaType.APPLICATION_JSON).content(payload))
             .andExpect(status().isOk()).andExpect(header().string("Idempotency-Replayed", "true"))

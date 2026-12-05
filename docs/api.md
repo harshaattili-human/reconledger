@@ -85,7 +85,10 @@ timeout can be retried safely.
 Amounts can be decimal JSON numbers or decimal strings. Strings help callers avoid
 binary floating-point conversion before transmission. Responses use JSON numbers;
 clients should decode amounts as decimals if doing arithmetic. Unknown request fields
-are rejected. Identifiers are not trimmed or case-normalized.
+are rejected. Source `recordId` and `reference` must be JSON strings on both sides. They are not
+trimmed, converted from numbers, or case-normalized. For example, `"042"` and
+`"42"` are distinct references; an unquoted `42` is invalid even on a replay.
+A rejected input does not reserve its idempotency key.
 
 The response contains a batch `id`, `businessDate`, `currency`, creation time, counts
 for all five outcomes, and results ordered by reference using case-sensitive ASCII
