@@ -12,7 +12,9 @@ public final class Model {
     private Model() {}
 
     public record LedgerRecord(
+        @JsonDeserialize(using = SourceIdentifierDeserializer.class)
         @NotBlank @Pattern(regexp = "[A-Za-z0-9._:/-]{1,80}") String recordId,
+        @JsonDeserialize(using = SourceIdentifierDeserializer.class)
         @NotBlank @Pattern(regexp = "[A-Za-z0-9._:/-]{1,80}") String reference,
         @NotNull BigDecimal amount) {}
 
