@@ -104,3 +104,20 @@ Reproduce the focused checks on the [configured test database](postgresql.md):
 Both focused cases passed locally on H2 using Java 21 with source/target 17;
 the local runtime lacked the JDK signature archive for `--release 17`. See the
 pull request for the standard Java 17 build on both databases.
+
+## Source IDs and references
+
+The [baseline regression](https://github.com/harshaattili-human/reconledger/actions/runs/47532289004)
+sent a numeric left reference `42` opposite a textual right reference `"42"` with
+equal amounts. On PostgreSQL the original endpoint returned 201 and recorded
+`MATCHED` / `NOT_REQUIRED`. The persisted evidence could no longer distinguish
+the two input types. Validation of an already converted Java string was too late.
+
+The mapper now requires a JSON string on `LedgerRecord.recordId` and
+`LedgerRecord.reference` before conversion. Existing validation still checks
+null, length and permitted characters. A valid textual `"042"` remains distinct
+from `"42"`; numeric-looking text is allowed. The test covers both sides, rejection
+before key reservation, rejection even when coercion could produce an existing key's
+payload, and successful replay of the valid batch. Decimal amounts retain their
+numeric/quoted input formats. There is no schema change and no reconstruction of
+the original JSON types for historical batches.

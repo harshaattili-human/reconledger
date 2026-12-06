@@ -72,6 +72,38 @@ class ReconciliationApiTest {
         create(key, sample()).andExpect(status().isCreated());
     }
 
+    @Test void sourceIdentifiersMustArriveAsStringsBeforeMatchingOrIdempotency() throws Exception {
+        String batchKey = key();
+        String payload = """
+            {"businessDate":"2026-10-03","currency":"USD",
+             "leftRecords":[{"recordId":"007","reference":"042","amount":"1.00"}],
+             "rightRecords":[{"recordId":"8","reference":"42","amount":1}]}
+            """;
+        for (String malformed : List.of(payload.replace("\"042\"", "42"),
+                payload.replace("\"007\"", "7"), payload.replace("\"8\"", "true"),
+                payload.replace("\"42\"", "42.0"))) {
+            mvc.perform(post("/api/batches").header("Idempotency-Key", batchKey)
+                .contentType(MediaType.APPLICATION_JSON).content(malformed))
+                .andExpect(status().isBadRequest());
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM recon_batch WHERE idempotency_key = ?",
+                Integer.class, batchKey)).isZero();
+        var created = mvc.perform(post("/api/batches").header("Idempotency-Key", batchKey)
+                .contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.counts.MATCHED").value(0))
+            .andExpect(jsonPath("$.results[0].reference").value("042"))
+            .andExpect(jsonPath("$.results[0].leftRecords[0].recordId").value("007"))
+            .andExpect(jsonPath("$.results[1].reference").value("42")).andReturn();
+        // Even if coercion would produce an existing fingerprint, this is not a valid replay.
+        mvc.perform(post("/api/batches").header("Idempotency-Key", batchKey)
+                .contentType(MediaType.APPLICATION_JSON).content(payload.replace("\"42\"", "42")))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/batches").header("Idempotency-Key", batchKey)
+                .contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isOk()).andExpect(header().string("Idempotency-Replayed", "true"))
+            .andExpect(content().json(created.getResponse().getContentAsString()));
+    }
+
     @Test void identicalRetryReturnsSameBatchAndDoesNotDuplicateRows() throws Exception {
         String key = key();
         var original = body(create(key, sample()).andReturn());
