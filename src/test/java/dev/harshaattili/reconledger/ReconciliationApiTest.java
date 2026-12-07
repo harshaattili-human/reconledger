@@ -454,7 +454,7 @@ class ReconciliationApiTest {
              "leftRecords":[{"recordId":"l1","reference":"R","amount":1}],"rightRecords":[]}
             """;
         var invalidDates = List.of("[2024,2,29]", "19782", "\"2024-02-29T23:30:00\"",
-            "\"2024-02-29T23:30:00-05:00\"", "\" 2024-02-29\"", "\"2023-02-29\"");
+            "\"2024-02-29T23:30:00-05:00\"", "\" 2024-02-29\"", "\"+02024-02-29\"", "\"2023-02-29\"");
         for (var token : invalidDates) {
             mvc.perform(post("/api/batches").header("Idempotency-Key", batchKey)
                     .contentType(MediaType.APPLICATION_JSON).content(template.formatted(token)))

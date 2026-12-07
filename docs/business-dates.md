@@ -92,3 +92,30 @@ because the Boot parent POM is uncached.
 
 Exercise: why should the public date range be an explicit API contract rather than
 whatever the currently selected JDBC driver happens to accept?
+
+## JSON representation on batch creation
+
+A business date names a calendar day. If a caller knows an instant, it must choose
+the business calendar and send the day explicitly. The API cannot infer whether
+to take the date before or after converting that instant to another zone.
+
+The [pre-fix regression](https://github.com/harshaattili-human/reconledger/actions/runs/47844883554)
+sent `[2024,2,29]` as the business date. The H2 API case returned 201 instead
+of the required 400 and stopped at that first failure. A range check on an
+already converted LocalDate could not distinguish this input from `"2024-02-29"`.
+
+Batch creation now requires a JSON string that parses as an ISO local date and
+round-trips to the same text. The existing domain check still rejects years
+outside 0001–9999. Arrays, numeric scalars, timestamps, padded alternatives and
+invalid leap days return 400 before idempotency lookup. Null and missing dates
+remain invalid. Clients previously sending arrays must send date strings; no
+stored dates, fingerprints, browse filters or response formats change.
+
+The API regression checks that rejected inputs leave the key unused, that a
+corrected leap-day string then creates a batch, and that an array cannot replay
+the valid batch even when it represents the same day. A second canonical request
+replays the original response. Reproduce on each [test database](postgresql.md):
+
+```sh
+./mvnw -Dtest=ReconciliationApiTest#onlyCalendarDateStringsMayCreateOrReplayABatch test
+```

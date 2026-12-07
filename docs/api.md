@@ -75,7 +75,7 @@ timeout can be retried safely.
 
 | Field | Contract |
 | --- | --- |
-| businessDate | Required ISO local date, such as `2026-10-03`; no timezone |
+| businessDate | Required JSON string in `yyyy-MM-dd` form, such as `"2026-10-03"`; no time or timezone |
 | currency | Required three uppercase letters; one label for the entire batch |
 | leftRecords / rightRecords | Required arrays, 0–500 records each; at least one record overall |
 | recordId | Unique within its side, 1–80 letters/digits or `._:/-` |
