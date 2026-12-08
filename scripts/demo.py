@@ -1,11 +1,29 @@
 #!/usr/bin/env python3
 """Exercise a running local service with synthetic records; Python stdlib only."""
 import argparse
+from decimal import Decimal
 import json
 from pathlib import Path
 import urllib.error
 import urllib.request
 import uuid
+
+
+def verify_sources(payload, batch):
+    """Compare side, owning reference, source reference, ID and exact amount, including multiplicity."""
+    def identity(row):
+        return row["reference"], row["recordId"], Decimal(row["amount"])
+
+    for side in ("leftRecords", "rightRecords"):
+        expected = sorted(identity(r) for r in payload[side])
+        actual = []
+        for group in batch["results"]:
+            for row in group[side]:
+                if row["reference"] != group["reference"]:
+                    raise AssertionError(f"Record attached to the wrong {side} result")
+                actual.append(identity(row))
+        if sorted(actual) != expected:
+            raise AssertionError(f"Stored {side} evidence differs from the submitted records")
 
 
 def main():
@@ -29,7 +47,7 @@ def main():
         except urllib.error.HTTPError as error:
             response = error
         with response:
-            return response.status, dict(response.headers), json.load(response)
+            return response.status, dict(response.headers), json.load(response, parse_float=Decimal)
 
     status, _, batch = call("/api/batches", payload, {"Idempotency-Key": key})
     assert status == 201, (status, batch)
@@ -37,6 +55,7 @@ def main():
         "MATCHED": 2, "AMOUNT_MISMATCH": 1, "MISSING_LEFT": 1,
         "MISSING_RIGHT": 1, "DUPLICATE_REFERENCE": 1,
     }, batch["counts"]
+    verify_sources(payload, batch)
     print(f"Created batch {batch['id']} from 11 synthetic source records.")
     for result in batch["results"]:
         print(f"  {result['reference']:10} {result['outcome']}")
@@ -74,6 +93,15 @@ def main():
     print("Reviewed the mismatch and fetched both audit transitions in separate pages.")
     status, _, fetched = call("/api/batches/" + batch["id"])
     assert status == 200 and fetched["counts"] == batch["counts"]
+    verify_sources(payload, fetched)
+    resolved = next(r for r in fetched["results"] if r["id"] == exception["id"])
+    assert (resolved["outcome"], resolved["reviewState"], resolved["version"]) == (
+        "AMOUNT_MISMATCH", "RESOLVED", 2), resolved
+    print(f"{resolved['reference']}: review resolved at version 2; outcome remains {resolved['outcome']}.")
+    left, = resolved["leftRecords"]
+    right, = resolved["rightRecords"]
+    print(f"  {left['recordId']}: {Decimal(left['amount']):.2f} vs {right['recordId']}: {Decimal(right['amount']):.2f}")
+    print("Re-read the batch: every source ID, reference, side and exact amount still matches the input.")
     list_path = f"/api/batches?businessDate={payload['businessDate']}&currency={payload['currency']}&limit=100"
     status, _, listed = call(list_path)
     assert status == 200, (status, listed)

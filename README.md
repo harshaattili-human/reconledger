@@ -1,137 +1,52 @@
 # ReconLedger
 
-Compare two sets of transaction records, explain discrepancies, and record review
-decisions without changing the original evidence.
+Two bank-feed rows say **$20.00** each. The ledger has one **$40.00** row with the same reference. The totals balance. Would you close the exception?
 
-ReconLedger is a Java 17 / Spring Boot 4 backend project. It focuses on exact decimal
-comparison, durable idempotency, concurrent updates, and database rollback. Matching
-is deterministic: duplicate references remain exceptions even when their totals agree.
+ReconLedger leaves it open. The rows might represent a legitimate split or a duplicate import; the amounts alone can't tell you which. This Java 17 / Spring Boot service reconciles two feeds, keeps the original records, and lets a reviewer document a decision without rewriting the evidence.
 
-Independent portfolio project by Harsha Attili, developed with AI coding assistance.
-All examples are synthetic; no employer code, production records, or customer data
-are included. The service does not move money or execute financial transactions.
+[Inspect the six-reference batch](examples/mixed-batch.json) · [See a competing review](docs/images/stale-review.png) · [Run the demo](#run-the-demo)
 
-## Run locally
+## Follow two references through the same import
 
-Requirements: Java 17 or later, network access for the first Maven download, and
-Python 3 only if you want to run the scripted demo. Maven is supplied by the wrapper.
+| Reference | Left feed | Right feed | What the system records |
+| --- | --- | --- | --- |
+| `INV-104` | `bank-004` 20.00 and `bank-005` 20.00 | `ledger-004` 40.00 | `DUPLICATE_REFERENCE`. All three records stay visible. |
+| `INV-101` | `bank-002` 80.00 | `ledger-002` 85.00 | `AMOUNT_MISMATCH`. Resolving the review leaves the $5.00 difference intact. |
 
-```bash
-git clone https://github.com/harshaattili-human/reconledger.git
-cd reconledger
-./mvnw verify
+The [matching rule](src/main/java/dev/harshaattili/reconledger/ReconciliationEngine.java) checks multiplicity before comparing amounts. There's no tolerance, rounding to hide a difference, or guessed pairing. The [runnable walkthrough](scripts/demo.py) creates this batch, replays it, reviews the mismatch and reads it back. It compares every source ID, reference, side and decimal amount against the input after review. Matching totals or unchanged result counts alone wouldn't catch a swapped row.
+
+<details>
+<summary>See what the second reviewer sees after a conflicting save</summary>
+
+![ReconLedger shows the original 80.00 and 85.00, keeps the second reviewer's draft, and requires an explicit reload before another save.](docs/images/stale-review.png)
+
+A [desktop browser test](https://github.com/harshaattili-human/reconledger/actions/runs/47845450526) captured this screen using a synthetic batch in the local demo profile. The second browser is still displaying the version it read; it must reload to see the committed decision.
+
+</details>
+
+## Run the demo
+
+From the repository root with Java 17 and Python 3 (the Maven wrapper downloads dependencies on first use):
+
+```sh
+./mvnw package -DskipTests
 java -jar target/reconledger-0.1.0-SNAPSHOT-app.jar
 ```
 
-The API listens on `http://127.0.0.1:8081`. H2 stores data under `.local/` relative
-to the working directory; restarting from the same directory retains batches and
-audit events. Stop the server with Ctrl+C. On Windows, use `mvnw.cmd verify`.
-Use the `-app.jar` artifact to run the service; the plain JAR contains application
-classes without the runtime dependencies.
+In a second terminal, run `python3 scripts/demo.py`, then open the [local review workspace](http://127.0.0.1:8081/review/index.html). Select the batch for `2026-10-03` / `USD` and inspect `INV-101`: the review is resolved, the outcome is still a mismatch, and both source amounts remain. Each demo invocation writes a new synthetic batch. H2 retains it under `.local/` across restarts from the same directory. On Windows, use `mvnw.cmd`.
 
-In another terminal:
+Run `./mvnw verify` for the test suite; [PostgreSQL setup](docs/postgresql.md) runs the same contract against a second database engine. The default demo binds to loopback and reviewer names are self-reported. The separate [secured profile](docs/authentication.md) uses signed reviewer and tenant claims.
 
-```bash
-python3 scripts/demo.py
-```
+## What happens when the happy path breaks?
 
-The demo submits 11 synthetic records across six references. It checks two matches,
-one amount mismatch, one missing record on each side, and one duplicate-reference
-exception. It also checks a safe retry, a conflicting retry, and two review events.
-Each invocation uses a fresh idempotency key and creates a new demonstration batch.
-
-Then open **<http://127.0.0.1:8081/review/index.html>** to browse batches, compare
-source records and record review decisions. The [local review workspace](docs/review-interface.md)
-retains drafts after conflicts and requires an explicit reload before another save.
-It is available in the default demo profile. The [opt-in secured workspace](docs/secured-review-interface.md)
-uses a verified token and its tenant; secured mode remains API-only unless enabled.
-
-Two cases from [the demo input](examples/mixed-batch.json) illustrate the matching rules:
-
-| Reference | Left amounts | Right amounts | Result |
-| --- | --- | --- | --- |
-| `INV-101` | 80.00 | 85.00 | `AMOUNT_MISMATCH` |
-| `INV-104` | 20.00, 20.00 | 40.00 | `DUPLICATE_REFERENCE` |
-
-The second case stays open for review even though the totals agree. The service
-cannot tell whether those two left records represent a valid split or a duplicate import.
-
-For an automated check that starts and stops its own server in a temporary directory,
-run `python3 scripts/smoke.py` after packaging. It also restarts the process and checks
-that the batch, review history and idempotency key survive. The separate
-[secured JAR check](docs/secured-package-checks.md) runs authenticated tenant workflows
-and manual pinned-key replacement with temporary synthetic signing keys.
-The [PostgreSQL restore rehearsal](docs/backup-restore.md) checks evidence, tenant
-boundaries, idempotency and new writes after a logical backup is restored into a
-fresh disposable cluster.
-
-## Implementation and checks
-
-| Concern | Implementation | Evidence |
+| Failure | Design choice | Where to check it |
 | --- | --- | --- |
-| Exact amounts and ambiguous duplicates | `BatchNormalizer`, `ReconciliationEngine` | Decimal, reversal, duplicate, ordering and validation tests |
-| Retried requests | SHA-256 of normalized input plus database unique key | Sequential retries, changed payload and six simultaneous submissions |
-| Competing reviewers | Version-checked SQL update | Two reviewers: one succeeds, one receives HTTP 409 |
-| Partial database failure | One transaction per batch or review transition | Injected result/audit write failures leave prior state intact |
-| Traceability | Immutable source records, result IDs and ordered review events | API lifecycle test and runnable demo |
-| Request diagnostics | Server-generated response ID and route-template completion event | Redaction-focused unit cases and embedded HTTP across security/MVC outcomes |
+| The client loses the response to an import and retries. | A tenant-scoped unique key and a fingerprint of normalized input distinguish an equivalent replay (200) from a changed payload (409). | [Input normalization](src/main/java/dev/harshaattili/reconledger/BatchNormalizer.java) · [API contract](docs/api.md#create-or-replay-a-batch) |
+| Two reviewers submit against the same version, or an audit write fails. | A version-checked update and the event insert share a transaction. A stale decision cannot overwrite the winner; failed audit insertion rolls back the transition. | [Concurrent review and rollback tests](src/test/java/dev/harshaattili/reconledger/ReconciliationApiTest.java) |
+| A backup predates a committed import. | The restored database cannot remember a key created after the backup. The restore rehearsal exercises retries on both sides of that boundary. | [PostgreSQL restore experiment](docs/backup-restore.md) |
 
-Start with [the design decisions](docs/design.md), then inspect
-[the integration tests](src/test/java/dev/harshaattili/reconledger/ReconciliationApiTest.java).
-[Verification evidence](docs/verification.md) distinguishes checks actually run from
-planned validation. [API examples](docs/api.md) explain the request and error contract.
-The [query characterization](docs/query-characterization.md) explains the larger
-synthetic fixtures, recorded plans and limits of the timing observations. The
-[tenant-filter experiment](docs/tenant-query-characterization.md) records why an
-additional index was rejected after it failed to fix the measured PostgreSQL scan.
+[Design notes](docs/design.md) · [Verification record](docs/verification.md) · [Rejected index experiment](docs/tenant-query-characterization.md) · [API and limits](docs/api.md) · [Roadmap](docs/roadmap.md)
 
-## Supported behavior
+Harsha Attili's independent portfolio project, developed with AI assistance and synthetic records. This local prototype does not move money. It uses two decimal places and one currency label per batch; it does not implement FX, settlement or currency-specific minor units.
 
-- One business date and currency label per batch; at most 500 records on each side.
-- JSON request bodies capped at 512 KiB before parsing, including chunked requests.
-- Opt-in [process-wide and per-tenant request budgets](docs/rate-limits.md) with 429 and retry delays.
-- Opt-in [global and per-tenant concurrency ceilings](docs/concurrency-limits.md) with immediate 503 rejection.
-- Case-sensitive reference matching with five explicit outcomes.
-- Amounts exactly representable to two decimal places, including negative reversals.
-- `Idempotency-Key` replay across process restarts while the database is retained.
-- Review transitions with mandatory notes, optimistic concurrency and paginated audit history.
-- Optional JWT authentication with separate read, batch-create and review scopes.
-- [JWKS rotation and outage handling](docs/jwks-rotation.md), including sanitized verification-unavailable responses.
-- Tenant-scoped data access and idempotency using an issuer-signed tenant claim.
-- Paginated batch summaries with exact business-date and currency filters.
-- A packaged local review screen with source comparison, notes and audit paging.
-- [Request correlation](docs/request-diagnostics.md) without logging input values or identities.
-- A uniform [no-store policy](docs/response-caching.md) for API success and error responses.
-- Flyway schema migrations, JDBC persistence and a local health endpoint.
-
-Resolving an exception records a human-entered review decision. It does **not**
-turn a mismatch into a match, correct the source data, or certify an amount.
-
-## Boundaries
-
-This is a local prototype, not a deployed financial system. The default server binds
-to loopback. Its default demo has no authentication: `actor` is self-reported. The
-[optional secured profile](docs/authentication.md) verifies JWTs and records their
-subject as reviewer, with endpoint scopes and [tenant ownership](docs/tenants.md)
-from a signed claim. Issuer membership configuration remains an external responsibility,
-and audit rows are not tamper-proof against a database administrator.
-Do not expose it to a public network or put real financial/customer records into it.
-
-Currency is an uppercase three-letter label, not an ISO currency validator. Every
-amount uses two decimal places; currency-specific minor units, FX, fuzzy matching,
-settlement rules, tenant administration, retention policies, and large-file ingestion
-are outside this milestone. Request bodies are bounded and process/per-tenant rate budgets are optional; distributed
-limits, fair scheduling and operational access controls remain deployment prerequisites. Result counts describe references, not
-source-record counts or an accuracy score.
-
-H2 is the default local database. CI runs the same contract suite and packaged-app
-restart checks on H2 and PostgreSQL 16. [The PostgreSQL guide](docs/postgresql.md)
-shows how to repeat the checks with a disposable database; [verification evidence](docs/verification.md)
-records the exact versions, successful run and a collation bug found along the way.
-The [packaged Java audit](docs/java-audit.md) checks shipped library inventory and
-retains advisory findings separately from functional verification.
-See [next work](docs/roadmap.md).
-
-Audit reads return at most 200 events per page (50 by default). The response is now
-`{events, nextAfterSequence}` instead of the initial prototype's bare array. See
-[pagination and client migration](docs/api.md#read-audit-history).
+**Companion project:** [RunbookOps](https://github.com/harshaattili-human/runbookops) asks a similar question of an AI system: can you trace a suggested investigation back to the passage that actually supports it?
