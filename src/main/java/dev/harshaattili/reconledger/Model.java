@@ -19,6 +19,7 @@ public final class Model {
         @NotNull BigDecimal amount) {}
 
     public record BatchInput(
+        @JsonDeserialize(using = BusinessDateDeserializer.class)
         @NotNull LocalDate businessDate,
         @NotNull @Pattern(regexp = "[A-Z]{3}") String currency,
         @NotNull @Size(max = 500) List<@NotNull @Valid LedgerRecord> leftRecords,

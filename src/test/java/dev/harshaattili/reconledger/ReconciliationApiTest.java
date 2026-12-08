@@ -447,6 +447,37 @@ class ReconciliationApiTest {
         assertThat(page.get("nextAfterSequence").isNull()).isTrue();
     }
 
+    @Test void onlyCalendarDateStringsMayCreateOrReplayABatch() throws Exception {
+        String batchKey = key();
+        String template = """
+            {"businessDate":%s,"currency":"USD",
+             "leftRecords":[{"recordId":"l1","reference":"R","amount":1}],"rightRecords":[]}
+            """;
+        var invalidDates = List.of("[2024,2,29]", "19782", "\"2024-02-29T23:30:00\"",
+            "\"2024-02-29T23:30:00-05:00\"", "\" 2024-02-29\"", "\"+02024-02-29\"", "\"2023-02-29\"");
+        for (var token : invalidDates) {
+            mvc.perform(post("/api/batches").header("Idempotency-Key", batchKey)
+                    .contentType(MediaType.APPLICATION_JSON).content(template.formatted(token)))
+                .andExpect(status().isBadRequest());
+        }
+        verify(repository, never()).findByKey(batchKey);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM recon_batch WHERE idempotency_key = ?",
+            Integer.class, batchKey)).isZero();
+
+        String canonical = template.formatted("\"2024-02-29\"");
+        var created = mvc.perform(post("/api/batches").header("Idempotency-Key", batchKey)
+                .contentType(MediaType.APPLICATION_JSON).content(canonical))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.businessDate").value("2024-02-29"))
+            .andReturn();
+        mvc.perform(post("/api/batches").header("Idempotency-Key", batchKey)
+                .contentType(MediaType.APPLICATION_JSON).content(template.formatted("[2024,2,29]")))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/batches").header("Idempotency-Key", batchKey)
+                .contentType(MediaType.APPLICATION_JSON).content(canonical))
+            .andExpect(status().isOk()).andExpect(header().string("Idempotency-Replayed", "true"))
+            .andExpect(content().json(created.getResponse().getContentAsString()));
+    }
+
     @Test void businessDateRangeEndpointsRoundTrip() throws Exception {
         assertBusinessDatesRoundTrip("UTC", List.of("0001-01-01", "9999-12-31", "2000-02-29"));
     }
