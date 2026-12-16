@@ -50,9 +50,10 @@ See [verification](verification.md) for the prior checks and reproduction comman
 Buffering simplifies the pre-parse guarantee but adds a bounded copy per active
 request. The 512 KiB number is not a cap on heap allocation, parsed object size,
 container buffers or concurrent requests. A slow sender can still occupy a worker
-while its body is read. Rate limits, connection/read deadlines and ingress controls
-remain separate work, as do authentication and tenant authorization. The service
-remains a loopback-only synthetic prototype.
+while its body is read. Rate limits, aggregate admission and authentication remain
+separate controls. An optional [Tomcat upload-inactivity timeout](upload-timeouts.md)
+can close a stalled body read, but it is not a total upload deadline or an ingress
+policy. The service remains a loopback-only synthetic prototype.
 
 This advice covers mapped JSON body conversion. It is not a server-wide policy for
 unknown paths, other content types or any future streaming/multipart endpoint.

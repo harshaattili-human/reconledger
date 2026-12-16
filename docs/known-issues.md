@@ -12,7 +12,7 @@ The secured profile validates configured JWT issuers, audiences, scopes, subject
 
 ## Admission controls are process-local
 
-Optional rate and concurrency limits protect one application process. They do not reserve capacity, fairly order tenants, cover every servlet or network buffer, or coordinate replicas. Edge upload timeouts and distributed quotas remain deployment responsibilities. See [rate limits](rate-limits.md) and [concurrency limits](concurrency-limits.md).
+Optional rate and concurrency limits protect one application process. An optional Tomcat [upload-inactivity timeout](upload-timeouts.md) closes stalled body reads. These controls do not reserve capacity, fairly order tenants, impose a total upload deadline, cover every servlet or network buffer, or coordinate replicas. Edge limits and distributed quotas remain deployment responsibilities. See [rate limits](rate-limits.md) and [concurrency limits](concurrency-limits.md).
 
 ## Backup evidence has a narrow scope
 

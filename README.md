@@ -62,7 +62,7 @@ The same API contract runs against H2 and PostgreSQL in CI. Separate workflows e
 
 - Each batch has one currency label and two-decimal amounts. FX, settlement, and currency-specific minor units are outside the service.
 - The default demo uses self-reported reviewer labels. The secured profile verifies JWTs but has no external provider login or membership service.
-- Rate and concurrency controls are process-local and do not provide fair or distributed scheduling.
+- Rate, concurrency, and stalled-upload controls are optional and process-local; they do not provide fair or distributed scheduling.
 - The PostgreSQL backup check is a quiesced logical-restore rehearsal, not a recovery-time or recovery-point guarantee.
 - Query experiments use authored synthetic distributions and do not establish production latency or throughput.
 - Browser automation does not replace physical-device or manual assistive-technology testing.
