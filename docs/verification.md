@@ -1,5 +1,16 @@
 # Verification record
 
+December 16: the opt-in [request upload-inactivity timeout](upload-timeouts.md)
+configures a separate Tomcat body-read timeout without changing the general
+connection timeout. [Run 49839068883](https://github.com/harshaattili-human/reconledger/actions/runs/49839068883)
+passed the same 152 cases on H2 2.3.232 and PostgreSQL 16.16, plus the existing
+packaged, retained-data upgrade, restore, browser and Java-audit workflows. The
+real-HTTP case stalls fixed-length and chunked bodies, verifies no stored key or
+batch, and succeeds on a complete same-key retry. The initial H2 attempt stopped
+before tests on a Maven Central HTTP 429; its unchanged rerun passed. This is an
+embedded-Tomcat inactivity check, not a total deadline, proxy test or capacity
+measurement.
+
 October 27: the [packaged HTTPS JWKS rehearsal](jwks-https-package.md) passed on H2
 and PostgreSQL using the actual JAR, an explicit JVM truststore, rejected certificate
 chains/hostnames and live unknown-key rotation. See its dated receipts and limits;

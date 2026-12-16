@@ -38,6 +38,24 @@ take longer than the configured interval. There is no total upload deadline, glo
 network-buffer bound, fair scheduling, or distributed request quota. An ingress
 layer should enforce its own compatible limits before public deployment.
 
+## Observed verification — December 16, 2026
+
+[Run 49839068883](https://github.com/harshaattili-human/reconledger/actions/runs/49839068883)
+passed the same 152 Java cases on H2 2.3.232 and PostgreSQL 16.16, with zero
+failures, errors or skips on each engine. Four added cases cover configuration and
+the real fixed-length/chunked HTTP behavior above; 152 is the shared suite count,
+not 304 distinct cases. The existing packaged default/secured checks, retained-data
+upgrades, PostgreSQL restore, browser matrix and 73-library Java audit also passed.
+The enabled upload timeout was exercised through embedded Tomcat, while packaged
+workflows retained the disabled default.
+
+The first H2 attempt compiled the code and then stopped before test execution when
+Maven Central returned HTTP 429 for an uncached Surefire descriptor. The exact job
+rerun passed without a source change; PostgreSQL had already passed the new tests.
+Execution used Java 17.0.21.1, Spring Boot 4.0.8 and Tomcat 11.0.26 on GitHub's
+hosted Linux runner. Local Java execution was unavailable because the Maven wrapper
+could not fetch its distribution in the restricted workspace.
+
 References: Apache Tomcat's [HTTP connector configuration](https://tomcat.apache.org/tomcat-11.0-doc/config/http.html)
 and Spring Boot's [Tomcat web-server customization API](https://docs.spring.io/spring-boot/4.0/api/java/org/springframework/boot/tomcat/servlet/TomcatServletWebServerFactory.html).
 
