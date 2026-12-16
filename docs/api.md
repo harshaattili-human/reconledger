@@ -59,6 +59,9 @@ identifiers and boundary decimal values is covered by the HTTP tests. Excessive
 whitespace or escaping may exceed the byte bound even for otherwise valid values.
 This is a body bound for mapped JSON write endpoints, not a rate limit or a total
 process-memory guarantee. See [the implementation and limits](request-bounds.md).
+An independent opt-in [upload-inactivity timeout](upload-timeouts.md) can close a
+connection that stops delivering body bytes. It does not promise a JSON error or
+limit the total duration of a body that continues to make progress.
 
 ## Create or replay a batch
 

@@ -25,7 +25,7 @@ replace issuer membership verification or tamper-resistant audit storage.
    and recovery now have real-decoder checks; failures return sanitized 503 responses.
    Define tenant administration, export/deletion and operational separation before
    real multi-tenant deployment.
-2. Add fair scheduling and edge/upload controls beyond the optional
+2. Add fair scheduling and edge controls beyond the optional
    [process and tenant API rate budgets](rate-limits.md); define retention and operational
    backup/recovery policy.
    The [logical restore rehearsal](backup-restore.md) checks a quiesced synthetic
@@ -34,7 +34,10 @@ replace issuer membership verification or tamper-resistant audit storage.
    responses and route-template completion events without logging input values;
    log transport, retention, integrity and distributed tracing remain deployment work.
    API responses now share a [no-store policy](response-caching.md); client/device
-   storage controls and transport security remain deployment responsibilities.
+   storage controls and transport security remain deployment responsibilities. An
+   opt-in [request upload-inactivity timeout](upload-timeouts.md) now bounds a stalled
+   Tomcat body read; total upload deadlines, proxy behavior and distributed controls
+   remain open.
 3. Verify manual assistive-technology behavior, physical devices and external issuer login for the
    [review workspace](secured-review-interface.md). The opt-in secured screen accepts
    existing tokens; it does not implement provider login. Keep source corrections
@@ -47,13 +50,15 @@ in demo. External issuer membership configuration remains unverified.
 
 The JSON write endpoints now enforce a 512 KiB body limit before parsing, with
 fixed-length and chunked HTTP cases. See [request bounds](request-bounds.md) for
-the scope; slow uploads and aggregate concurrency still need controls. The optional process
-budget does not bound work across replicas. The [concurrent API cap](concurrency-limits.md)
+the scope; aggregate concurrency is covered separately and the optional
+[upload-inactivity timeout](upload-timeouts.md) closes stalled reads. It is not a
+total upload deadline. The optional process budget does not bound work across
+replicas. The [concurrent API cap](concurrency-limits.md)
 now bounds admitted synchronous handler lifetimes in one process, not servlet
 queues, all memory or work across replicas. Its optional per-tenant ceiling prevents
 one tenant from occupying the global allowance when configured lower; fair scheduling,
 the optional tenant rate budget limits a single tenant's burst but does not reserve
-capacity or fairly schedule refill. Edge upload timeouts remain separate work.
+capacity or fairly schedule refill. Edge enforcement remains separate work.
 
 The [mixed-history experiment](mixed-prepared-plans.md) now supports a query-scoped
 PostgreSQL mitigation for currency browsing. Bound parameters are retained and no
