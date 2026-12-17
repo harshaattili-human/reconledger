@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Component;
@@ -19,6 +20,7 @@ public final class TenantMemberships {
     static final int MAX_BYTES = 65_536;
     private final Map<String, Set<String>> memberships;
 
+    @Autowired
     public TenantMemberships(Environment environment, ResourceLoader resources, ObjectMapper json) {
         String location = environment.getProperty("recon.security.membership-file", "").strip();
         memberships = location.isEmpty() ? Map.of() : load(location, resources, json);
