@@ -48,6 +48,7 @@ class TenantMembershipHttpTest {
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper json;
+    @Autowired TenantMemberships memberships;
     private final HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
         .connectTimeout(Duration.ofSeconds(5)).build();
 
@@ -65,6 +66,7 @@ class TenantMembershipHttpTest {
     }
 
     @Test void permitsOnlyConfiguredSubjectTenantPairsWithoutTrustingHeaders() throws Exception {
+        assertThat(memberships.enabled()).isTrue();
         assertThat(call("GET", "/actuator/health", null, null, null).statusCode()).isEqualTo(200);
         String key = "membership-" + UUID.randomUUID();
         String member = token("member-a", "tenant-a", "recon:read recon:write");

@@ -1,6 +1,5 @@
 package dev.harshaattili.reconledger;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpStatus;
@@ -13,14 +12,10 @@ public class TenantAccess {
     private final boolean secured;
     private final TenantMemberships memberships;
 
-    @Autowired
     public TenantAccess(Environment environment, TenantMemberships memberships) {
         secured = environment.acceptsProfiles(Profiles.of("secured"));
         this.memberships = memberships;
     }
-
-    /** Narrow construction seam for unit and repository tests with membership checks disabled. */
-    TenantAccess(Environment environment) { this(environment, TenantMemberships.disabled()); }
 
     static boolean validClaim(Object claim) {
         return claim instanceof String tenant && tenant.matches("[a-z0-9][a-z0-9_-]{0,63}")

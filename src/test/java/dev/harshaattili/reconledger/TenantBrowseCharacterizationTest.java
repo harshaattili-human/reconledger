@@ -45,7 +45,8 @@ class TenantBrowseCharacterizationTest {
         var originalContext = SecurityContextHolder.getContext();
         var environment = new MockEnvironment();
         environment.setActiveProfiles("secured");
-        var repository = new LedgerRepository(jdbc, new TenantAccess(environment));
+        var repository = new LedgerRepository(jdbc,
+            new TenantAccess(environment, TenantMemberships.disabled()));
         List<Object[]> rows = new ArrayList<>();
         addHeaders(rows, small, 200, "XTS", RARE_DATE);
         addHeaders(rows, large, 200, "XTS", RARE_DATE);

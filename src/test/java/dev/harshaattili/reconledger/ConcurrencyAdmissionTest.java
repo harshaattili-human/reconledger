@@ -77,7 +77,8 @@ class ConcurrencyAdmissionTest {
 
     @Test void configurationIsOptInAndValidatesEnabledCapacity() {
         var context = new ApplicationContextRunner().withUserConfiguration(ApiConcurrencyLimit.class)
-            .withBean(TenantAccess.class, () -> new TenantAccess(new MockEnvironment()));
+            .withBean(TenantAccess.class,
+                () -> new TenantAccess(new MockEnvironment(), TenantMemberships.disabled()));
         context.run(app -> assertThat(app).doesNotHaveBean(ApiConcurrencyLimit.Admission.class));
         context.withPropertyValues("recon.concurrency-limit.enabled=true")
             .run(app -> assertThat(app).hasSingleBean(ApiConcurrencyLimit.Admission.class));
@@ -169,12 +170,14 @@ class ConcurrencyAdmissionTest {
     }
 
     private static ApiConcurrencyLimit.Admission demoAdmission(int capacity) {
-        return new ApiConcurrencyLimit.Admission(capacity, capacity, new TenantAccess(new MockEnvironment()));
+        return new ApiConcurrencyLimit.Admission(capacity, capacity,
+            new TenantAccess(new MockEnvironment(), TenantMemberships.disabled()));
     }
     private static ApiConcurrencyLimit.Admission securedAdmission(int capacity, int perTenant) {
         var environment = new MockEnvironment();
         environment.setActiveProfiles("secured");
-        return new ApiConcurrencyLimit.Admission(capacity, perTenant, new TenantAccess(environment));
+        return new ApiConcurrencyLimit.Admission(capacity, perTenant,
+            new TenantAccess(environment, TenantMemberships.disabled()));
     }
     private static void identify(String tenant) {
         // Trusted unit context only; HTTP cases below use actual signature verification.
