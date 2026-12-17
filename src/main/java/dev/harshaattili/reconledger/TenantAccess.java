@@ -1,5 +1,6 @@
 package dev.harshaattili.reconledger;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpStatus;
@@ -12,6 +13,7 @@ public class TenantAccess {
     private final boolean secured;
     private final TenantMemberships memberships;
 
+    @Autowired
     public TenantAccess(Environment environment, TenantMemberships memberships) {
         secured = environment.acceptsProfiles(Profiles.of("secured"));
         this.memberships = memberships;
