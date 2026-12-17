@@ -111,7 +111,7 @@ def main():
         process = None
         log_path = directory / "application.log"
 
-        def command(secured=True, jar=JAR, admission=False):
+        def command(secured=True, jar=JAR, admission=False, membership=None):
             profiles = ("postgres," if args.database == "postgres" else "") + ("secured" if secured else "default")
             result = ["java", "-jar", str(jar), f"--server.port={port}", "--server.address=127.0.0.1",
                       "--spring.profiles.active=" + profiles]
@@ -121,6 +121,8 @@ def main():
             if secured:
                 result += ["--recon.security.public-key=" + public_file.as_uri(),
                            "--recon.security.issuer=" + ISSUER, "--recon.security.audience=" + AUDIENCE]
+            if membership is not None:
+                result += ["--recon.security.membership-file=" + membership]
             if admission:
                 result += ["--recon.rate-limit.enabled=true", "--recon.rate-limit.capacity=4",
                            "--recon.rate-limit.refill-millis=60000",
@@ -133,9 +135,9 @@ def main():
                            "--recon.concurrency-limit.per-tenant-capacity=1"]
             return result
 
-        def start(log, secured=True, jar=JAR, admission=False):
+        def start(log, secured=True, jar=JAR, admission=False, membership=None):
             nonlocal process
-            process = subprocess.Popen(command(secured, jar, admission), cwd=directory, env=env,
+            process = subprocess.Popen(command(secured, jar, admission, membership), cwd=directory, env=env,
                                        stdout=log, stderr=subprocess.STDOUT)
             deadline = time.monotonic() + 45
             while time.monotonic() < deadline:
@@ -182,6 +184,14 @@ def main():
             require(code != 0 and "recon.security.audience must not be blank" in invalid_log.read_text(),
                     "Blank audience did not fail startup for the expected reason")
             print("Packaged trust check passed: blank audience prevents startup.")
+            invalid_log = directory / "invalid-membership.log"
+            with invalid_log.open("w") as log:
+                process = subprocess.Popen(command(membership=""), cwd=directory, env=env,
+                                           stdout=log, stderr=subprocess.STDOUT)
+                code = process.wait(timeout=45)
+            process = None
+            require(code != 0 and "recon.security.membership-file must be an explicit file: URI" in invalid_log.read_text(),
+                    "An explicitly empty membership setting did not fail startup for the expected reason")
             with log_path.open("w") as log:
                 start(log, jar=seed_jar)
                 call("/api/batches", 401)
@@ -299,6 +309,44 @@ def main():
                     call("/api/batches", 429, auth)
                 stop()
                 print("Packaged tenant budgets passed: security precedence, isolated bursts, unchanged writes and restart reset.")
+                # Membership is loaded once, so updating the file is not a live revocation.
+                membership_file = directory / "memberships.json"
+                def write_memberships(allowed_tenants):
+                    membership_file.write_text(json.dumps({"version": 1, "memberships": [
+                        {"subject": "synthetic-reviewer", "tenants": allowed_tenants},
+                        {"subject": "replacement-reviewer", "tenants": [tenants[0]]},
+                    ]}))
+
+                write_memberships(tenants)
+                start(log, membership=membership_file.as_uri())
+                require(call(result_path, bearer=new_tokens[0])["version"] == 2,
+                        "Listed subject could not read retained result")
+                write_memberships([tenants[1]])
+                require(call(result_path, bearer=new_tokens[0])["version"] == 2,
+                        "Running instance unexpectedly reloaded its membership file")
+                stop()
+
+                start(log, membership=membership_file.as_uri())
+                require(time.time() < expiry - 60, "Token expired before membership replacement check")
+                for path in ("/api/review-session", "/api/batches", "/api/batches/" + batches[0]["id"],
+                             result_path, events_path):
+                    call(path, 403, new_tokens[0])
+                call(result_path + "/reviews", 403, new_tokens[0],
+                     {**review, "targetState": "IN_REVIEW", "expectedVersion": 2})
+                membership_key = "membership-rejected-" + run_id
+                call("/api/batches", 403, new_tokens[0], payload, membership_key)
+                require(call("/api/batches/" + batches[1]["id"], bearer=new_tokens[1])["id"] == batches[1]["id"],
+                        "Membership replacement incorrectly denied the retained tenant")
+                replacement = token(second_key, tenants[0], expiry, subject="replacement-reviewer")
+                require(call(result_path, bearer=replacement)["version"] == 2,
+                        "Denied membership review changed retained state")
+                require(call(events_path, bearer=replacement)["events"] == retained_events,
+                        "Denied membership review changed audit")
+                require(call("/api/batches", bearer=replacement, body=payload, key=key)["id"] == batches[0]["id"],
+                        "Membership replacement changed the tenant's idempotent replay")
+                call("/api/batches", 201, replacement, payload, membership_key)
+                stop()
+                print("Packaged membership replacement passed: explicit blank rejected, restart applies new bindings, retained data unchanged.")
             report.write_text(json.dumps({"database_profile": args.database, "jar_sha256": hashlib.sha256(JAR.read_bytes()).hexdigest(),
                 "seed_jar_sha256": hashlib.sha256(seed_jar.read_bytes()).hexdigest(),
                 "cross_version_restart": bool(args.seed_jar),
@@ -310,7 +358,9 @@ def main():
                            "unicode-subject-session-and-audit-roundtrip", "retained-evidence-idempotency-audit-cursor", "demo-profile-isolation",
                            "enabled-tenant-rate-bursts-and-security-precedence",
                            "rate-rejected-review-and-create-unchanged",
-                           "rate-burst-reset-after-restart-with-concurrency-enabled"],
+                           "rate-burst-reset-after-restart-with-concurrency-enabled",
+                           "blank-membership-startup-rejected", "membership-file-loaded-on-startup",
+                           "membership-replacement-after-restart-and-unchanged-rejected-writes"],
                 "limitations": "Synthetic local signer; no external issuer, automatic rotation, revocation service or database restart."}, indent=2) + "\n")
             print(f"Secured packaged smoke passed ({args.database}); report: {report.relative_to(ROOT)}")
         except Exception:

@@ -6,16 +6,22 @@ import java.nio.file.Files;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.mock.env.MockEnvironment;
-import tools.jackson.databind.ObjectMapper;
 
 class TenantMembershipsTest {
-    private final ObjectMapper json = new ObjectMapper();
     private final DefaultResourceLoader resources = new DefaultResourceLoader();
 
     @Test void omissionPreservesSignedTenantBehavior() {
-        var memberships = new TenantMemberships(new MockEnvironment(), resources, json);
+        var memberships = new TenantMemberships(new MockEnvironment(), resources);
         assertThat(memberships.enabled()).isFalse();
         assertThatCode(() -> memberships.require("any-subject", "any-tenant")).doesNotThrowAnyException();
+    }
+
+    @Test void anExplicitBlankSettingCannotDisableMembershipChecks() {
+        for (String location : new String[]{"", " \t", "\n"}) {
+            var environment = new MockEnvironment().withProperty("recon.security.membership-file", location);
+            assertThatThrownBy(() -> new TenantMemberships(environment, resources))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("file: URI");
+        }
     }
 
     @Test void loadsExactSubjectTenantBindingsAndRejectsUnlistedPairs() throws Exception {
@@ -44,8 +50,27 @@ class TenantMembershipsTest {
         }) assertThatThrownBy(() -> load(document)).isInstanceOf(IllegalArgumentException.class);
 
         var environment = new MockEnvironment().withProperty("recon.security.membership-file", "classpath:members.json");
-        assertThatThrownBy(() -> new TenantMemberships(environment, resources, json))
+        assertThatThrownBy(() -> new TenantMemberships(environment, resources))
             .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("file: URI");
+    }
+
+    @Test void rejectsDuplicateDecodedFieldsTrailingRootsAndOverflowedVersions() throws Exception {
+        String valid = "{\"version\":1,\"memberships\":[{\"subject\":\"reviewer\",\"tenants\":[\"tenant-a\"]}]}";
+        for (String document : new String[]{
+            valid.replace("\"version\":1", "\"version\":1,\"version\":1"),
+            valid.replace("\"subject\":\"reviewer\"", "\"subject\":\"reviewer\",\"subje" + "\\u0063t\":\"outsider\""),
+            valid + " {}", valid + " true",
+            valid.replace("\"version\":1", "\"version\":4294967297"),
+            valid.replace("\"version\":1", "\"version\":18446744073709551617")
+        }) assertThatThrownBy(() -> load(document)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test void enforcesTheByteBoundaryIncludingTrailingWhitespace() throws Exception {
+        String valid = "{\"version\":1,\"memberships\":[{\"subject\":\"reviewer\",\"tenants\":[\"tenant-a\"]}]}";
+        String exact = valid + " ".repeat(TenantMemberships.MAX_BYTES - valid.length());
+        assertThat(load(exact).enabled()).isTrue();
+        assertThatThrownBy(() -> load(exact + " "))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("65536 bytes");
     }
 
     private TenantMemberships load(String document) throws Exception {
@@ -53,7 +78,7 @@ class TenantMembershipsTest {
         try {
             Files.writeString(path, document);
             var environment = new MockEnvironment().withProperty("recon.security.membership-file", path.toUri().toString());
-            return new TenantMemberships(environment, resources, json);
+            return new TenantMemberships(environment, resources);
         } finally { Files.deleteIfExists(path); }
     }
 }
