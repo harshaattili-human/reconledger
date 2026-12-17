@@ -54,7 +54,8 @@ class TenantRequestRateBudgetTest {
 
     @Test void configurationIsSeparateOptInAndRejectsUnsafeBounds() {
         var context = new ApplicationContextRunner().withUserConfiguration(ApiRateLimit.class)
-            .withBean(TenantAccess.class, () -> new TenantAccess(new MockEnvironment()));
+            .withBean(TenantAccess.class,
+                () -> new TenantAccess(new MockEnvironment(), TenantMemberships.disabled()));
         context.withPropertyValues("recon.rate-limit.enabled=true")
             .run(app -> assertThat(app).doesNotHaveBean(TenantRequestRateBudget.class));
         context.withPropertyValues("recon.rate-limit.enabled=true",
@@ -71,6 +72,6 @@ class TenantRequestRateBudgetTest {
     private static TenantRequestRateBudget budget(int capacity, long refillMillis,
             int maxTrackedTenants, AtomicLong clock) {
         return new TenantRequestRateBudget(capacity, refillMillis, maxTrackedTenants,
-            clock::get, new TenantAccess(new MockEnvironment()));
+            clock::get, new TenantAccess(new MockEnvironment(), TenantMemberships.disabled()));
     }
 }
