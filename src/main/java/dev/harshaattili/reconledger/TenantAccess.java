@@ -10,10 +10,15 @@ import org.springframework.stereotype.Component;
 @Component
 public class TenantAccess {
     private final boolean secured;
+    private final TenantMemberships memberships;
 
-    public TenantAccess(Environment environment) {
+    public TenantAccess(Environment environment, TenantMemberships memberships) {
         secured = environment.acceptsProfiles(Profiles.of("secured"));
+        this.memberships = memberships;
     }
+
+    /** Narrow construction seam for unit and repository tests with membership checks disabled. */
+    TenantAccess(Environment environment) { this(environment, TenantMemberships.disabled()); }
 
     static boolean validClaim(Object claim) {
         return claim instanceof String tenant && tenant.matches("[a-z0-9][a-z0-9_-]{0,63}")
@@ -25,7 +30,10 @@ public class TenantAccess {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication instanceof JwtAuthenticationToken token && token.isAuthenticated()) {
             Object tenant = token.getToken().getClaims().get("tenant_id");
-            if (validClaim(tenant)) return (String) tenant;
+            if (validClaim(tenant)) {
+                memberships.require(token.getToken().getSubject(), (String) tenant);
+                return (String) tenant;
+            }
         }
         // No fallback to demo when a secured call has lost its authentication context.
         throw new ApiException(HttpStatus.UNAUTHORIZED, "A verified tenant identity is required.");

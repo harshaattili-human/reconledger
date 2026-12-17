@@ -11,7 +11,10 @@ Remaining priorities are planned work, not claims of completed features.
 verified issuer on new audit events. Earlier rows remain unknown; this does not
 replace issuer membership verification or tamper-resistant audit storage.
 
-1. Verify external issuer membership configuration and revocation.
+1. Verify external issuer membership and revocation. The optional
+   [startup-loaded subject/tenant membership file](tenant-memberships.md) now adds an
+   exact local allowlist and real-JWT HTTP coverage, but it is static configuration,
+   requires restart and does not verify provider login, groups or revocation.
    The opt-in [JWKS trust mode](jwks-rotation.md) now exercises unknown-key refresh
    against a synthetic loopback issuer; external provider login, discovery, TLS/DNS,
    cache expiry and user revocation remain unverified. The [JWKS transport](jwks-transport.md)

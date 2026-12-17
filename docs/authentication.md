@@ -6,8 +6,10 @@ It separates reading evidence, creating batches and writing review decisions.
 
 Each token must also carry a valid signed `tenant_id`; data access and idempotency
 keys are scoped to that tenant. See [tenant ownership and migration](tenants.md).
-The issuer must establish membership before signing this claim. Do not expose the
-prototype publicly or load real customer data.
+The issuer must establish membership before signing this claim. The optional
+[startup-loaded membership file](tenant-memberships.md) can additionally bind exact
+verified subjects to tenants. Do not expose the prototype publicly or load real
+customer data.
 
 ## Start the profile
 
@@ -137,7 +139,9 @@ Manual pinned-key replacement on restart is covered by the [packaged check](secu
 Provider integration, rotation operations and deployment controls need separate verification.
 
 Tenant scoping trusts signed issuer membership; it does not validate an external
-provider configuration or supply a membership administration system.
+provider configuration or supply a membership administration system. The optional
+local membership file is static operator configuration and requires restart; it does
+not add provider login, group discovery, revocation or tenant administration.
 
 References: Spring Security [JWT resource servers](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html)
 and [request authorization](https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html).
