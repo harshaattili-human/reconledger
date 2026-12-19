@@ -100,14 +100,19 @@ test("keyboard review preserves evidence and displays notes as text", async ({
   await expect(page.locator("#events")).toContainText("Self-reported name");
   await expect(page.locator("#events img")).toHaveCount(0);
   expect(await page.evaluate(() => window.injected)).toBeUndefined();
+  const target = page.getByRole("combobox", { name: "Next state", exact: true });
+  await draft(page, "demo-reviewer", "Reopen this case.");
+  await target.selectOption("OPEN");
+  await page.getByRole("button", { name: "Reload result and history" }).click();
+  await expect(page.locator("#status")).toContainText("Latest result loaded");
+  await expect(target).toHaveValue("OPEN");
+  await expect(page.locator("#note")).toHaveValue("Reopen this case.");
   await draft(
     page,
     "demo-reviewer",
     "Synthetic difference explained; source amounts retained.",
   );
-  await page
-    .getByRole("combobox", { name: "Next state", exact: true })
-    .selectOption("RESOLVED");
+  await target.selectOption("RESOLVED");
   await page.getByRole("button", { name: "Save review" }).click();
   await expect(page.locator("#result-state")).toHaveText(
     "Amount mismatch · Resolved · Version 2",
@@ -227,15 +232,17 @@ test("a competing review retains the draft and requires an explicit reload", asy
   await expect(other.getByLabel("Review note", { exact: true })).toHaveValue(
     "Retain this draft after conflict.",
   );
-  await other
-    .getByRole("combobox", { name: "Next state", exact: true })
-    .selectOption("RESOLVED");
+  const target = other.getByRole("combobox", { name: "Next state", exact: true });
+  await expect(target).toHaveValue("");
+  expect(await target.evaluate((select) => select.validity.valueMissing)).toBe(true);
+  await target.selectOption("RESOLVED");
   await other.getByRole("button", { name: "Save review" }).click();
   await expect(other.locator("#result-state")).toContainText(
     "Resolved · Version 2",
   );
   expect(writes).toHaveLength(2);
   expect(writes[1].expectedVersion).toBe(1);
+  expect(writes[1].targetState).toBe("RESOLVED");
   const events = await (
     await request.get(`/api/results/${result.id}/events`)
   ).json();
@@ -324,14 +331,30 @@ test("batch and audit pages retain their cursors and filters", async ({
   }
   await reference(page, batches[0]);
   await expect(page.locator("#events li")).toHaveCount(10);
-  await page.getByRole("button", { name: "Next events" }).click();
+  const next = page.getByRole("button", { name: "Next events" });
+  const save = page.getByRole("button", { name: "Save review" });
+  await draft(page, "history-reviewer", "Waiting for the rest of the history.");
+  await page.route(
+    `**/api/results/${result.id}/events?*`,
+    (route) => route.fulfill({ status: 503, json: { detail: "History unavailable." } }),
+    { times: 1 },
+  );
+  await next.click();
+  await expect(page.locator("#review-block")).toContainText("Reload result and history");
+  await expect(page.locator("#events li")).toHaveCount(0);
+  await expect(page.locator("#empty-events")).toBeHidden();
+  await expect(next).toBeDisabled();
+  await expect(save).toBeDisabled();
+  await page.getByRole("button", { name: "Reload result and history" }).click();
+  await expect(save).toBeEnabled();
+  await expect(page.locator("#note")).toHaveValue("Waiting for the rest of the history.");
+  await expect(page.locator("#events li")).toHaveCount(10);
+  await next.click();
   await expect(page.locator("#events li")).toHaveCount(1);
   await expect(page.locator("#events")).toContainText(
     "Synthetic history transition 11.",
   );
-  await expect(
-    page.getByRole("button", { name: "Next events" }),
-  ).toBeDisabled();
+  await expect(next).toBeDisabled();
   await page.getByLabel("Currency", { exact: true }).fill("ZZZ");
   await page.getByRole("button", { name: "Refresh batches" }).click();
   await expect(page.locator("#empty-batches")).toBeVisible();
