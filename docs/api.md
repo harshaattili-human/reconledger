@@ -99,7 +99,9 @@ order (the identifiers permit ASCII characters only). Source evidence within eac
 side is ordered by record ID under the same rule. This order is independent of the
 database locale. Each result has its own
 `id`, `outcome`, `reviewState`, `version`, optional `resolutionNote`, and original
-left/right records. `Location` points to `/api/batches/{id}`.
+left/right records. Both creation and replay return the same path in `Location`:
+`/api/batches/{id}` at the root or, for example, `/ledger/api/batches/{id}` with
+the servlet context path set to `/ledger`.
 
 | Status | Meaning |
 | --- | --- |

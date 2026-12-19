@@ -2,6 +2,7 @@ package dev.harshaattili.reconledger;
 
 import static dev.harshaattili.reconledger.Model.*;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.time.LocalDate;
@@ -27,10 +28,10 @@ public class ReconciliationController {
     @PostMapping("/batches")
     public ResponseEntity<BatchView> create(
         @RequestHeader(value = "Idempotency-Key", required = false) String key,
-        @Valid @RequestBody BatchInput input) {
+        @Valid @RequestBody BatchInput input, HttpServletRequest request) {
         var created = service.create(key, input);
         return ResponseEntity.status(created.replayed() ? 200 : 201)
-            .location(URI.create("/api/batches/" + created.batch().id()))
+            .location(URI.create(request.getContextPath() + "/api/batches/" + created.batch().id()))
             .header("Idempotency-Replayed", Boolean.toString(created.replayed()))
             .body(created.batch());
     }
