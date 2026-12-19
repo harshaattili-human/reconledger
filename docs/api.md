@@ -129,7 +129,7 @@ the full source evidence and results.
 | --- | --- |
 | `limit` | Default 50; integer from 1 to 100 |
 | `beforeSequence` | Optional positive signed 64-bit integer; exclusive upper bound |
-| `businessDate` | Optional exact ISO local date (`yyyy-MM-dd`) |
+| `businessDate` | Optional exact calendar date (`yyyy-MM-dd`); offsets, time zones and padding return 400 |
 | `currency` | Optional exact three-uppercase-letter label; no case normalization |
 
 The response is `{batches, nextBeforeSequence}`. Each summary contains `id`,

@@ -5,8 +5,6 @@ import static dev.harshaattili.reconledger.Model.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
-import java.time.LocalDate;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -42,9 +40,9 @@ public class ReconciliationController {
     @GetMapping("/batches")
     public BatchPage batches(@RequestParam(required = false) Long beforeSequence,
                               @RequestParam(defaultValue = "50") int limit,
-                              @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDate,
+                              @RequestParam(required = false) String businessDate,
                               @RequestParam(required = false) String currency) {
-        return repository.batches(beforeSequence, limit, businessDate, currency);
+        return repository.batches(beforeSequence, limit, BusinessDates.parseFilter(businessDate), currency);
     }
 
     @GetMapping("/results/{id}")

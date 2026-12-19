@@ -60,9 +60,8 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ProblemDetail> invalidParameter(MethodArgumentTypeMismatchException exception) {
-        String expected = exception.getRequiredType() == java.time.LocalDate.class
-            ? "an ISO date (yyyy-MM-dd)" : "an integer within its supported range";
-        return problem(HttpStatus.BAD_REQUEST, "Query parameter '" + exception.getName() + "' must be " + expected + ".");
+        return problem(HttpStatus.BAD_REQUEST, "Query parameter '" + exception.getName()
+            + "' must be an integer within its supported range.");
     }
 
     private ResponseEntity<ProblemDetail> problem(HttpStatus status, String detail) {

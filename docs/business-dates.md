@@ -119,3 +119,18 @@ replays the original response. Reproduce on each [test database](postgresql.md):
 ```sh
 ./mvnw -Dtest=ReconciliationApiTest#onlyCalendarDateStringsMayCreateOrReplayABatch test
 ```
+
+## Exact-date browsing
+
+The list endpoint used an ISO date formatter that accepted offsets and then
+discarded them. With synthetic leap-day batches on local H2, HTTP requests for
+`2024-02-29Z`, `2024-02-29-05:00` and `+02024-02-29` all returned the same
+matches as `2024-02-29`. Batch creation rejected those alternate forms.
+
+Browsing and creation now share the calendar-date parser above. A nonempty
+filter must round-trip exactly; offsets, padding and whitespace return 400.
+An empty or omitted filter still means all dates. The SQL predicate is unchanged.
+
+```sh
+./mvnw -Dtest=BatchListApiTest#browseRequiresTheSameCalendarDateTextAsCreation test
+```
