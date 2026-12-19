@@ -264,11 +264,11 @@ function renderResult(retainedTarget) {
 }
 
 async function loadEvents(cursor = null) {
-  let page;
   try {
-    page = await request(
+    const page = await request(
       `/api/results/${encodeURIComponent(result.id)}/events?limit=10&afterSequence=${cursor || "0"}`,
     );
+    renderEvents(page);
   } catch (error) {
     // A partial or stale history must not authorize a new decision.
     if (session) {
@@ -276,6 +276,16 @@ async function loadEvents(cursor = null) {
       requireReload("Review history unavailable. Reload result and history before saving.");
     }
     throw error;
+  }
+}
+
+function renderEvents(page) {
+  if (!Array.isArray(page?.events) ||
+      page.events.some((event) => event?.resultId !== result.id) ||
+      (page.nextAfterSequence !== null &&
+       (!/^[1-9]\d*$/.test(page.nextAfterSequence) ||
+        page.nextAfterSequence !== page.events.at(-1)?.sequence))) {
+    throw new Error("Invalid review history page.");
   }
   eventCursor = page.nextAfterSequence;
   $("events").replaceChildren();

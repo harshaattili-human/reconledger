@@ -48,6 +48,9 @@ and separate browser checks are documented there.
 - The screen performs one UI operation at a time and disables controls while it
   is pending. A failed history read, including a failed next page, clears the
   stale events and cursor and prevents submission until a successful reload.
+  The viewer requires an event list for the selected result. A non-null next
+  cursor must match the last event's sequence. A malformed page or a rendering
+  error takes the same recovery path, even on HTTP 200.
   This prevents mixing pending selections; it is not server-wide concurrency control.
 - Amount and cursor JSON number tokens are retained as strings through
   `JSON.parse`'s reviver `context.source`. Amounts are displayed without arithmetic

@@ -151,6 +151,7 @@ test("audit identity labels preserve unknown history and render issuers literall
           { actorSource: "VERIFIED_JWT", actorIssuer: issuer },
           {},
         ].map((identity, index) => ({
+          resultId: batch.results.find((item) => item.reference === "INV-101").id,
           sequence: index + 1,
           actor: "same-name",
           fromState: "OPEN",
@@ -334,21 +335,32 @@ test("batch and audit pages retain their cursors and filters", async ({
   const next = page.getByRole("button", { name: "Next events" });
   const save = page.getByRole("button", { name: "Save review" });
   await draft(page, "history-reviewer", "Waiting for the rest of the history.");
-  await page.route(
-    `**/api/results/${result.id}/events?*`,
-    (route) => route.fulfill({ status: 503, json: { detail: "History unavailable." } }),
-    { times: 1 },
-  );
-  await next.click();
-  await expect(page.locator("#review-block")).toContainText("Reload result and history");
-  await expect(page.locator("#events li")).toHaveCount(0);
-  await expect(page.locator("#empty-events")).toBeHidden();
-  await expect(next).toBeDisabled();
-  await expect(save).toBeDisabled();
-  await page.getByRole("button", { name: "Reload result and history" }).click();
-  await expect(save).toBeEnabled();
-  await expect(page.locator("#note")).toHaveValue("Waiting for the rest of the history.");
-  await expect(page.locator("#events li")).toHaveCount(10);
+  const history = await (await request.get(`/api/results/${result.id}/events`)).json();
+  const last = history.events.at(-1);
+  for (const reply of [
+    { status: 503, json: { detail: "History unavailable." } },
+    { status: 200, json: { nextAfterSequence: 2 } },
+    { status: 200, json: { events: [null], nextAfterSequence: null } },
+    { status: 200, json: { events: [{ ...last, resultId: "other" }], nextAfterSequence: null } },
+    { status: 200, json: { events: [last], nextAfterSequence: last.sequence + 1 } },
+  ]) {
+    await page.route(
+      `**/api/results/${result.id}/events?*`,
+      (route) => route.fulfill(reply),
+      { times: 1 },
+    );
+    await next.click();
+    await expect(page.locator("#review-block")).toBeVisible();
+    await expect(page.locator("#review-block")).toContainText("Reload result and history");
+    await expect(page.locator("#events li")).toHaveCount(0);
+    await expect(page.locator("#empty-events")).toBeHidden();
+    await expect(next).toBeDisabled();
+    await expect(save).toBeDisabled();
+    await page.getByRole("button", { name: "Reload result and history" }).click();
+    await expect(save).toBeEnabled();
+    await expect(page.locator("#note")).toHaveValue("Waiting for the rest of the history.");
+    await expect(page.locator("#events li")).toHaveCount(10);
+  }
   await next.click();
   await expect(page.locator("#events li")).toHaveCount(1);
   await expect(page.locator("#events")).toContainText(
