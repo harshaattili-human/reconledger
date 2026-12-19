@@ -426,6 +426,28 @@ class AuthenticatedApiTest {
         assertThat(events.get(1).get("actor").asText()).isEqualTo("version-check");
     }
 
+    @Test void resolvingRequiresAStateNameAndTextualNote() throws Exception {
+        String path = "/api/results/" + create().at("/results/0/id").asText();
+        String reviewer = token("resolution-check", "recon:read recon:review");
+        assertThat(call("POST", path + "/reviews", REVIEW, reviewer, null).statusCode()).isEqualTo(200);
+        var before = body(call("GET", path + "/events", null, reviewer, null));
+        String format = """
+            {"targetState":%s,"note":%s,"expectedVersion":1,"actor":null}
+            """;
+        for (String payload : List.of(format.formatted("3", "\"Review\""),
+                format.formatted("\"3\"", "\"Review\""), format.formatted("\"RESOLVED\"", "false"))) {
+            assertThat(call("POST", path + "/reviews", payload, reviewer, null).statusCode()).isEqualTo(400);
+        }
+        assertThat(body(call("GET", path + "/events", null, reviewer, null))).isEqualTo(before);
+        var saved = call("POST", path + "/reviews", format.formatted("\"RESOLVED\"", "\"Done\""), reviewer, null);
+        assertThat(saved.statusCode()).isEqualTo(200);
+        assertThat(body(saved).get("version").asInt()).isEqualTo(2);
+        assertThat(body(saved).get("resolutionNote").asText()).isEqualTo("Done");
+        var events = body(call("GET", path + "/events", null, reviewer, null)).get("events");
+        assertThat(events).hasSize(2);
+        assertThat(events.get(1).get("actor").asText()).isEqualTo("resolution-check");
+    }
+
     @Test void rejectsDuplicateReviewFieldsWithoutChangingVersionOrAudit() throws Exception {
         String authorization = token("duplicate-reviewer", "recon:read recon:review");
         String id = create().at("/results/0/id").asText();

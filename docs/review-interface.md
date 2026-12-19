@@ -31,7 +31,10 @@ and separate browser checks are documented there.
   sent together; refreshing starts from the first page. Audit pages start oldest
   first. Neither is a snapshot or complete synchronization stream.
 - Selecting another reference clears the unsaved note. Reloading the current
-  result preserves it. Drafts live only in the page; refreshing or closing the tab
+  result preserves it. With the same version, reload also preserves the selected
+  transition. If another review advanced the version, the selection becomes
+  “Choose a new state” and the reviewer must choose again before submitting.
+  Drafts live only in the page; refreshing or closing the tab
   loses them. The UI does not put notes in local storage or URLs.
 - A review sends the version actually displayed. A 409 retains the draft and
   disables saving until the user explicitly reloads the result and history.
@@ -43,7 +46,11 @@ and separate browser checks are documented there.
   The client fetch has a 15-second abort timer; it does not cancel or roll back a
   server transaction. Review POSTs still have no idempotency key.
 - The screen performs one UI operation at a time and disables controls while it
-  is pending. A failed history read prevents review submission until reload.
+  is pending. A failed history read, including a failed next page, clears the
+  stale events and cursor and prevents submission until a successful reload.
+  The viewer requires an event list for the selected result. A non-null next
+  cursor must match the last event's sequence. A malformed page or a rendering
+  error takes the same recovery path, even on HTTP 200.
   This prevents mixing pending selections; it is not server-wide concurrency control.
 - Amount and cursor JSON number tokens are retained as strings through
   `JSON.parse`'s reviver `context.source`. Amounts are displayed without arithmetic

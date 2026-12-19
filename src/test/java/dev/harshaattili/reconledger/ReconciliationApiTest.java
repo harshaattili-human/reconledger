@@ -306,6 +306,33 @@ class ReconciliationApiTest {
             .andExpect(jsonPath("$.events[0].resultingVersion").value(1));
     }
 
+    @Test void reviewRequiresNamedStateAndTextBeforeRecordingAnEvent() throws Exception {
+        String id = exceptionId();
+        String format = """
+            {"targetState":%s,"expectedVersion":0,"actor":%s,"note":%s}
+            """;
+        String target = "\"IN_REVIEW\"";
+        for (String payload : List.of(
+                format.formatted("2", "\"demo\"", "\"Review\""),
+                format.formatted("\"2\"", "\"demo\"", "\"Review\""),
+                format.formatted("\" IN_REVIEW \"", "\"demo\"", "\"Review\""),
+                format.formatted(target, "7", "\"Review\""),
+                format.formatted(target, "true", "\"Review\""),
+                format.formatted(target, "\"demo\"", "42.5"),
+                format.formatted(target, "\"demo\"", "false"))) {
+            mvc.perform(post("/api/results/{id}/reviews", id).contentType(MediaType.APPLICATION_JSON)
+                .content(payload)).andExpect(status().isBadRequest());
+        }
+        mvc.perform(get("/api/results/{id}", id)).andExpect(jsonPath("$.version").value(0))
+            .andExpect(jsonPath("$.reviewState").value("OPEN"));
+        mvc.perform(get("/api/results/{id}/events", id)).andExpect(jsonPath("$.events.length()").value(0));
+        mvc.perform(post("/api/results/{id}/reviews", id).contentType(MediaType.APPLICATION_JSON)
+            .content(format.formatted(target, "\"7\"", "\"false\""))).andExpect(status().isOk());
+        mvc.perform(get("/api/results/{id}/events", id)).andExpect(jsonPath("$.events.length()").value(1))
+            .andExpect(jsonPath("$.events[0].actor").value("7"))
+            .andExpect(jsonPath("$.events[0].note").value("false"));
+    }
+
     @Test void rejectsBlankReviewNoteAndMissingVersion() throws Exception {
         String id = exceptionId();
         review(id, ReviewState.IN_REVIEW, 0, "   ").andExpect(status().isBadRequest());

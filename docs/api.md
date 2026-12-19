@@ -99,7 +99,9 @@ order (the identifiers permit ASCII characters only). Source evidence within eac
 side is ordered by record ID under the same rule. This order is independent of the
 database locale. Each result has its own
 `id`, `outcome`, `reviewState`, `version`, optional `resolutionNote`, and original
-left/right records. `Location` points to `/api/batches/{id}`.
+left/right records. Both creation and replay return the same path in `Location`:
+`/api/batches/{id}` at the root or, for example, `/ledger/api/batches/{id}` with
+the servlet context path set to `/ledger`.
 
 | Status | Meaning |
 | --- | --- |
@@ -127,7 +129,7 @@ the full source evidence and results.
 | --- | --- |
 | `limit` | Default 50; integer from 1 to 100 |
 | `beforeSequence` | Optional positive signed 64-bit integer; exclusive upper bound |
-| `businessDate` | Optional exact ISO local date (`yyyy-MM-dd`) |
+| `businessDate` | Optional exact calendar date (`yyyy-MM-dd`); offsets, time zones and padding return 400 |
 | `currency` | Optional exact three-uppercase-letter label; no case normalization |
 
 The response is `{batches, nextBeforeSequence}`. Each summary contains `id`,
@@ -174,7 +176,10 @@ curl -i -X POST http://127.0.0.1:8081/api/results/RESULT_ID/reviews \
 ```
 
 Replace `RESULT_ID` with an exception result's ID. A successful transition returns
-200 and the updated result with an incremented version. A valid transition and a
+200 and the updated result with an incremented version. Send `targetState` as an
+exact state name, such as `"IN_REVIEW"`. Numeric positions (even quoted) and padded
+names return 400. The note and any non-null actor must be JSON strings.
+A valid transition and a
 current `expectedVersion` are both required. Notes are mandatory for every transition
 (1–500 characters after the nonblank check). In the default demo, actor is a
 self-reported nonblank label up to 80 characters. In `secured` mode, omit actor

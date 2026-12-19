@@ -12,11 +12,8 @@ public final class BusinessDateDeserializer extends ValueDeserializer<LocalDate>
     @Override
     public LocalDate deserialize(JsonParser parser, DeserializationContext context) {
         if (parser.hasToken(JsonToken.VALUE_STRING)) {
-            String text = parser.getString();
             try {
-                LocalDate date = LocalDate.parse(text);
-                // Leave canonical out-of-range years to the existing domain error.
-                if (date.toString().equals(text)) return date;
+                return BusinessDates.parseCanonical(parser.getString());
             } catch (DateTimeParseException ignored) {
                 // Report the same input error without copying the caller's value.
             }

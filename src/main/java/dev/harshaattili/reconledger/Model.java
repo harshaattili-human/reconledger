@@ -12,9 +12,9 @@ public final class Model {
     private Model() {}
 
     public record LedgerRecord(
-        @JsonDeserialize(using = SourceIdentifierDeserializer.class)
+        @JsonDeserialize(using = JsonStringDeserializer.class)
         @NotBlank @Pattern(regexp = "[A-Za-z0-9._:/-]{1,80}") String recordId,
-        @JsonDeserialize(using = SourceIdentifierDeserializer.class)
+        @JsonDeserialize(using = JsonStringDeserializer.class)
         @NotBlank @Pattern(regexp = "[A-Za-z0-9._:/-]{1,80}") String reference,
         @NotNull BigDecimal amount) {}
 
@@ -45,11 +45,15 @@ public final class Model {
 
     public record BatchPage(List<BatchSummary> batches, Long nextBeforeSequence) {}
 
-    public record ReviewInput(@NotNull ReviewState targetState,
-                               @JsonDeserialize(using = ReviewVersionDeserializer.class)
-                               @NotNull @Min(0) Integer expectedVersion,
-                               @ReviewText @Size(max = 80) String actor,
-                               @ReviewText @NotBlank @Size(max = 500) String note) {}
+    public record ReviewInput(
+        @JsonDeserialize(using = ReviewStateDeserializer.class)
+        @NotNull ReviewState targetState,
+        @JsonDeserialize(using = ReviewVersionDeserializer.class)
+        @NotNull @Min(0) Integer expectedVersion,
+        @JsonDeserialize(using = JsonStringDeserializer.class)
+        @ReviewText @Size(max = 80) String actor,
+        @JsonDeserialize(using = JsonStringDeserializer.class)
+        @ReviewText @NotBlank @Size(max = 500) String note) {}
 
     public enum ActorSource { LEGACY_UNKNOWN, DEMO_LABEL, VERIFIED_JWT }
 

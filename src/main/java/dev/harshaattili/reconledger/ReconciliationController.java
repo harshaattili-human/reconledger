@@ -2,10 +2,9 @@ package dev.harshaattili.reconledger;
 
 import static dev.harshaattili.reconledger.Model.*;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
-import java.time.LocalDate;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -27,10 +26,10 @@ public class ReconciliationController {
     @PostMapping("/batches")
     public ResponseEntity<BatchView> create(
         @RequestHeader(value = "Idempotency-Key", required = false) String key,
-        @Valid @RequestBody BatchInput input) {
+        @Valid @RequestBody BatchInput input, HttpServletRequest request) {
         var created = service.create(key, input);
         return ResponseEntity.status(created.replayed() ? 200 : 201)
-            .location(URI.create("/api/batches/" + created.batch().id()))
+            .location(URI.create(request.getContextPath() + "/api/batches/" + created.batch().id()))
             .header("Idempotency-Replayed", Boolean.toString(created.replayed()))
             .body(created.batch());
     }
@@ -41,9 +40,9 @@ public class ReconciliationController {
     @GetMapping("/batches")
     public BatchPage batches(@RequestParam(required = false) Long beforeSequence,
                               @RequestParam(defaultValue = "50") int limit,
-                              @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDate,
+                              @RequestParam(required = false) String businessDate,
                               @RequestParam(required = false) String currency) {
-        return repository.batches(beforeSequence, limit, businessDate, currency);
+        return repository.batches(beforeSequence, limit, BusinessDates.parseFilter(businessDate), currency);
     }
 
     @GetMapping("/results/{id}")

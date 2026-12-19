@@ -73,6 +73,21 @@ class BatchListApiTest {
         assertThat(ids(list(LocalDate.of(2080, 12, 31), null, null, 1))).isEmpty();
     }
 
+    @Test void browseRequiresTheSameCalendarDateTextAsCreation() throws Exception {
+        LocalDate date = LocalDate.of(2080, 2, 29);
+        var batch = create(date, "USD");
+        for (String text : List.of("2080-02-29Z", "2080-02-29-05:00", "+02080-02-29",
+                "2080-02-29T00:00:00", " 2080-02-29", " ")) {
+            mvc.perform(get("/api/batches").param("businessDate", text).param("currency", "USD"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Query parameter 'businessDate' must be an ISO date (yyyy-MM-dd)."));
+        }
+        assertThat(ids(list(date, "USD", null, null))).containsExactly(batch.id());
+        var empty = mvc.perform(get("/api/batches").param("businessDate", "").param("currency", "USD"))
+            .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(json.readTree(empty.getContentAsString())).isEqualTo(list(null, "USD", null, null));
+    }
+
     @Test void newBatchesAndReplaysDoNotShiftOlderPageBoundaries() throws Exception {
         LocalDate date = LocalDate.of(2080, 1, 4);
         String key = "list-" + UUID.randomUUID();

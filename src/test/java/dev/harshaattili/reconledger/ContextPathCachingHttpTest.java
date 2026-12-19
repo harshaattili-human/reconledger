@@ -75,9 +75,16 @@ class ContextPathCachingHttpTest {
         var created = call("POST", "/api/batches", auth, batch, key);
         check(created, 201);
         String id = json.readTree(created.body()).get("id").asText();
-        check(call("GET", "/api/batches/" + id, auth, null, null), 200);
+        String location = created.headers().firstValue("Location").orElseThrow();
+        assertThat(location).isEqualTo("/ledger/api/batches/" + id);
+        var detail = client.send(HttpRequest.newBuilder(created.uri().resolve(location))
+            .timeout(Duration.ofSeconds(10)).header("Authorization", auth).GET().build(),
+            HttpResponse.BodyHandlers.ofString());
+        check(detail, 200);
+        assertThat(json.readTree(detail.body())).isEqualTo(json.readTree(created.body()));
         var replay = call("POST", "/api/batches", auth, batch, key);
         check(replay, 200);
+        assertThat(replay.headers().firstValue("Location")).contains(location);
         assertThat(json.readTree(replay.body()).get("id").asText()).isEqualTo(id);
         check(call("GET", "/api/batches/missing", auth, null, null), 404);
         check(call("POST", "/api/batches", auth, batch.replace("10.00", "11.00"), key), 409);

@@ -120,17 +120,21 @@ async function run(action) {
   }
 }
 
+function clearHistory() {
+  eventCursor = null;
+  $("events").replaceChildren();
+  $("empty-events").hidden = true;
+}
+
 function clearResult() {
   result = null;
-  eventCursor = null;
+  clearHistory();
   blocked = false;
   $("result").hidden =
     $("review-panel").hidden =
     $("history-panel").hidden =
       true;
   $("note").value = "";
-  $("events").replaceChildren();
-  $("empty-events").hidden = true;
   $("review-block").hidden = true;
 }
 
@@ -220,7 +224,7 @@ function evidence(side, records) {
     target.append(element("p", "No record on this side.", "hint"));
 }
 
-function renderResult() {
+function renderResult(retainedTarget) {
   $("result").hidden =
     $("review-panel").hidden =
     $("history-panel").hidden =
@@ -237,9 +241,13 @@ function renderResult() {
   $("current-note").textContent = result.resolutionNote
     ? `Current review note: ${result.resolutionNote}`
     : "No review note recorded.";
-  $("target-state").replaceChildren();
-  for (const state of transitions[result.reviewState])
-    $("target-state").add(new Option(labels[state], state));
+  const target = $("target-state");
+  const choices = transitions[result.reviewState];
+  target.replaceChildren();
+  if (retainedTarget === "" && choices.length)
+    target.add(new Option("Choose a new state", ""));
+  for (const state of choices) target.add(new Option(labels[state], state));
+  if (retainedTarget !== undefined) target.value = retainedTarget;
   $("review-block").hidden = !blocked && result.reviewState !== "NOT_REQUIRED";
   if (!session?.canReview) {
     $("review-block").hidden = false;
@@ -256,9 +264,29 @@ function renderResult() {
 }
 
 async function loadEvents(cursor = null) {
-  const page = await request(
-    `/api/results/${encodeURIComponent(result.id)}/events?limit=10&afterSequence=${cursor || "0"}`,
-  );
+  try {
+    const page = await request(
+      `/api/results/${encodeURIComponent(result.id)}/events?limit=10&afterSequence=${cursor || "0"}`,
+    );
+    renderEvents(page);
+  } catch (error) {
+    // A partial or stale history must not authorize a new decision.
+    if (session) {
+      clearHistory();
+      requireReload("Review history unavailable. Reload result and history before saving.");
+    }
+    throw error;
+  }
+}
+
+function renderEvents(page) {
+  if (!Array.isArray(page?.events) ||
+      page.events.some((event) => event?.resultId !== result.id) ||
+      (page.nextAfterSequence !== null &&
+       (!/^[1-9]\d*$/.test(page.nextAfterSequence) ||
+        page.nextAfterSequence !== page.events.at(-1)?.sequence))) {
+    throw new Error("Invalid review history page.");
+  }
   eventCursor = page.nextAfterSequence;
   $("events").replaceChildren();
   for (const event of page.events) {
@@ -337,11 +365,14 @@ $("reload-result").addEventListener("click", () =>
   run(async () => {
     // Keep the draft, but do not enable saving until both reads succeed.
     blocked = true;
-    result = await request("/api/results/" + encodeURIComponent(result.id));
-    renderResult();
+    const latest = await request("/api/results/" + encodeURIComponent(result.id));
+    // Never silently turn a retained draft into a different decision.
+    const target = latest.version === result.version ? $("target-state").value : "";
+    result = latest;
+    renderResult(target);
     await loadEvents();
     blocked = false;
-    renderResult();
+    renderResult(target);
     $("status").textContent =
       "Latest result loaded. Check its state and history before saving your retained draft.";
     $("result-title").focus();
