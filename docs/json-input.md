@@ -121,3 +121,24 @@ before key reservation, rejection even when coercion could produce an existing k
 payload, and successful replay of the valid batch. Decimal amounts retain their
 numeric/quoted input formats. There is no schema change and no reconstruction of
 the original JSON types for historical batches.
+
+## Review states and audit text
+
+On a local H2 demo, posting either `2` or `"2"` for `targetState` moved an
+open synthetic result to `IN_REVIEW`, the enum at position 2. Separate reviews
+with `actor: 7` or `note: false` wrote the strings `"7"` or `"false"` to the
+audit. All of those requests advanced the version.
+
+The API now takes exact state names. Review notes and non-null actors use the
+same JSON string check as source IDs. Quoted text like `"7"` is still valid.
+In secured mode the actor still comes from the token; omit the field or send
+null. Invalid types return 400 before the review transaction. Existing audit
+rows cannot tell us which original JSON types were sent.
+
+The demo case checks rejection, then a successful transition with quoted text.
+The secured HTTP case checks a result already in review: an invalid resolution
+leaves the event page unchanged and the original version still works.
+
+```sh
+./mvnw '-Dtest=ReconciliationApiTest#reviewRequiresNamedStateAndTextBeforeRecordingAnEvent,AuthenticatedApiTest#resolvingRequiresAStateNameAndTextualNote' test
+```
